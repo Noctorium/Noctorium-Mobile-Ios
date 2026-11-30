@@ -61,6 +61,41 @@ final class NoctoriumTests: XCTestCase {
         XCTAssertEqual(YouTube.pick(formats)?.absoluteString, "https://x/aac-high")
     }
 
+    private func room(playing: Bool = true, at: Int = 0, positionMs: Double = 0, since: Double = 1_000) -> Room {
+        let songs = (1...2).map { RoomSong(provider: "YOUTUBE_MUSIC", id: "v\($0)", title: "Song \($0)", artist: "A", durationMs: 200_000, artwork: nil, url: "https://music.youtube.com/watch?v=x", item: "item\($0)") }
+        return Room(hostId: 7, everyone: true, queue: songs, at: at, playing: playing, positionMs: positionMs, since: since)
+    }
+
+    func testAPlayerIsKeptWhereItsRoomIs() {
+        var sync = RoomSync()
+        XCTAssertEqual(sync.follow(room(), now: 0, serverNow: 61_000, playing: false, position: 0), [.start(0)])
+        XCTAssertEqual(sync.follow(room(), now: 4_000, serverNow: 65_000, playing: true, position: 0.5), [.seek(64)])
+        // Not again until it has settled, and not when close.
+        XCTAssertEqual(sync.follow(room(), now: 4_500, serverNow: 65_500, playing: true, position: 60), [])
+        XCTAssertEqual(sync.follow(room(), now: 8_000, serverNow: 69_000, playing: true, position: 67.8), [])
+        // The room's changes are the player's.
+        XCTAssertEqual(sync.follow(room(playing: false, positionMs: 30_000), now: 9_000, serverNow: 70_000, playing: true, position: 69), [.pause, .seek(30)])
+        XCTAssertEqual(sync.follow(room(positionMs: 30_000, since: 80_000), now: 19_000, serverNow: 80_000, playing: false, position: 30), [.resume])
+        // This listener's own pause is left alone.
+        XCTAssertEqual(sync.follow(room(positionMs: 30_000, since: 80_000), now: 29_000, serverNow: 90_000, playing: false, position: 30), [])
+        XCTAssertEqual(sync.follow(room(at: 1, since: 91_000), now: 30_000, serverNow: 91_000, playing: true, position: 40), [.start(1)])
+        XCTAssertEqual(sync.follow(room(playing: false, at: 2), now: 31_000, serverNow: 92_000, playing: true, position: 1), [.stop])
+    }
+
+    func testRoomCodesAreReadAsTypedOrPasted() {
+        XCTAssertEqual(roomCode(in: " abc def "), "ABCDEF")
+        XCTAssertEqual(roomCode(in: "https://listen.noctorium.xyz/abcdef/"), "ABCDEF")
+        XCTAssertNil(roomCode(in: "ABCDE0"))
+        XCTAssertNil(roomCode(in: ""))
+    }
+
+    func testARoomIsReadAsTheServerSaysIt() throws {
+        let json = #"{"code":"ABCDEF","version":3,"now":1,"room":{"hostId":7,"everyone":true,"queue":[{"provider":"SOUNDCLOUD","id":"1","title":"T","artist":"A","durationMs":null,"artwork":null,"url":"https://soundcloud.com/a/b","item":"i","by":"Bo"}],"at":0,"playing":true,"positionMs":0,"since":1796000000000},"members":[{"id":7,"name":"Ada","avatar":null,"host":true}]}"#
+        let view = try JSONDecoder().decode(RoomView.self, from: Data(json.utf8))
+        XCTAssertEqual(view.room.song?.track.title, "T")
+        XCTAssertEqual(view.members.first?.host, true)
+    }
+
     // The live services, from wherever the tests run.
 
     func testLiveSearchFindsSongsOnBothServices() async throws {
@@ -78,5 +113,17 @@ final class NoctoriumTests: XCTestCase {
             // A cloud machine's address, which YouTube takes for a bot whatever it is asked; a phone's is not one.
             throw XCTSkip("YouTube asks this machine to sign in: \(error.message)")
         }
+    }
+
+    func testPeopleArePutInWords() throws {
+        func bo(_ more: String) throws -> Person {
+            try JSONDecoder().decode(Person.self, from: Data(#"{"username":"bo","name":"Bo","avatarUrl":null,"private":true,\#(more)}"#.utf8))
+        }
+        let follower = try bo(#""following":false,"followsYou":true,"friends":false"#)
+        XCTAssertEqual(follower.line, "@bo · Follows you")
+        XCTAssertEqual(follower.followLabel, "Follow back")
+        let friend = try bo(#""following":true,"followsYou":true,"friends":true,"visible":true,"followers":1,"followed":3"#)
+        XCTAssertEqual(friend.line, "@bo · Friends")
+        XCTAssertEqual(friend.about, "1 follower · follows 3")
     }
 }

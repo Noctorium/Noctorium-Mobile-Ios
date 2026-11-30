@@ -5,13 +5,16 @@ struct NoctoriumApp: App {
     @StateObject private var store: Store
     @StateObject private var player: Player
     @StateObject private var account: Account
+    @StateObject private var together: Together
 
     init() {
         let store = Store()
         let player = Player(store: store)
         _store = StateObject(wrappedValue: store)
         _player = StateObject(wrappedValue: player)
-        _account = StateObject(wrappedValue: Account(player: player))
+        let account = Account(player: player)
+        _account = StateObject(wrappedValue: account)
+        _together = StateObject(wrappedValue: Together(player: player, account: account))
     }
 
     var body: some Scene {
@@ -20,6 +23,7 @@ struct NoctoriumApp: App {
                 .environmentObject(store)
                 .environmentObject(player)
                 .environmentObject(account)
+                .environmentObject(together)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
         }

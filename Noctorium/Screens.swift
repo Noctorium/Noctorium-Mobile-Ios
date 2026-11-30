@@ -340,6 +340,9 @@ struct AccountView: View {
             TextField("Name", text: $name)
             Button("Save") { run { await account.change("name", ["name": name.trimmingCharacters(in: .whitespaces)]) } }
         }
+        if account.username != nil {
+            PeopleSections { action, fields in run { await account.change(action, fields) } }
+        }
         if account.hasPassword || twoStep {
             Section {
                 if account.hasPassword { SecureField("Your password", text: $password) }
@@ -412,6 +415,7 @@ struct LibraryView: View {
     var body: some View {
         List {
             AccountSection()
+            TogetherSection()
             Section {
                 NavigationLink {
                     SongsView(title: "Liked songs", tracks: store.liked)

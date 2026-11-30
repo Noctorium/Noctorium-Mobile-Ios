@@ -39,6 +39,11 @@ final class Account: ObservableObject {
     @Published private(set) var telegramCodes = false
     @Published private(set) var discordLinked = false
     @Published private(set) var telegramLinked = false
+    /// What people find the account by; none from a service from before usernames.
+    @Published private(set) var username: String?
+    @Published private(set) var isPrivate = false
+    /// How many friends, followers and following there are.
+    @Published private(set) var people: [String: Int] = [:]
 
     var signedIn: Bool { token != nil }
 
@@ -78,7 +83,7 @@ final class Account: ObservableObject {
         return (status, (try? JSONSerialization.jsonObject(with: reply.0)) as? [String: Any] ?? [:])
     }
 
-    private func refresh() async {
+    func refresh() async {
         let me = await call("/api/auth/me")
         if me?.0 == 401 { return signOut(because: "Your Noctorium sign-in ran out. Sign in again.") }
         if let me, (200..<300).contains(me.0), let user = me.1["user"] as? [String: Any] {
@@ -94,6 +99,9 @@ final class Account: ObservableObject {
             let linked = user["linked"] as? [String: Any] ?? [:]
             discordLinked = (linked["discord"] as? Bool) ?? false
             telegramLinked = (linked["telegram"] as? Bool) ?? false
+            username = user["username"] as? String
+            isPrivate = (user["private"] as? Bool) ?? false
+            people = user["people"] as? [String: Int] ?? [:]
         }
         if let stats = await call("/api/stats?range=all"), (200..<300).contains(stats.0) {
             streams = (stats.1["streams"] as? Int) ?? streams
@@ -166,6 +174,7 @@ final class Account: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "account.avatar")
         email = ""
         hasPassword = false; totp = false; telegramCodes = false; discordLinked = false; telegramLinked = false
+        username = nil; isPrivate = false; people = [:]
         streams = 0
         reported = ""
         message = why
@@ -199,6 +208,16 @@ final class Account: ObservableObject {
     /// Asks the Telegram bot for a two-step code.
     func telegramCode() async -> String? {
         Self.problem(await call("/api/account/security", body: ["action": "telegram-send"]))
+    }
+
+    /// Something asked of the service, or with a body done there.
+    func ask<T: Decodable>(_ path: String, body: [String: String]? = nil, as type: T.Type) async -> Result<T, AccountProblem> {
+        let reply = await call(path, body: body)
+        if let problem = Self.problem(reply) { return .failure(AccountProblem(message: problem)) }
+        guard let data = try? JSONSerialization.data(withJSONObject: reply?.1 ?? [:]), let said = try? JSONDecoder().decode(type, from: data) else {
+            return .failure(AccountProblem(message: "The service replied with something unexpected."))
+        }
+        return .success(said)
     }
 
     private static func problem(_ reply: (Int, [String: Any])?) -> String? {
@@ -277,6 +296,9 @@ final class Account: ObservableObject {
         }
     }
 }
+
+/// What went wrong, in words.
+struct AccountProblem: Error { var message: String }
 
 /// The account token, in the Keychain rather than in the app's settings file.
 private enum Keychain {

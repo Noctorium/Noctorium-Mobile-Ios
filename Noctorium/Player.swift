@@ -22,6 +22,9 @@ final class Player: ObservableObject {
     var upNext: ArraySlice<Track> { index + 1 < queue.count ? queue[(index + 1)...] : [] }
 
     let store: Store
+    /// The room listened in with other people, whose queue and buttons these are while in one.
+    weak var together: Together?
+    private var inRoom: Together? { together?.active == true ? together : nil }
     private let player = AVPlayer()
     private var timeObserver: Any?
     private var itemObservers: [AnyCancellable] = []
@@ -52,6 +55,8 @@ final class Player: ObservableObject {
 
     func play(_ tracks: [Track], from start: Int = 0) {
         guard !tracks.isEmpty else { return }
+        // Chosen in a room, a song is the room's next, and now for whoever has the controls.
+        if let inRoom { return inRoom.add(tracks[min(max(start, 0), tracks.count - 1)], now: true) }
         queue = tracks
         index = min(max(start, 0), tracks.count - 1)
         load()
@@ -60,16 +65,19 @@ final class Player: ObservableObject {
     func shuffle(_ tracks: [Track]) { play(tracks.shuffled()) }
 
     func playNext(_ track: Track) {
+        if let inRoom { return inRoom.add(track, next: true) }
         guard current != nil else { return play([track]) }
         queue.insert(track, at: index + 1)
     }
 
     func addToQueue(_ track: Track) {
+        if let inRoom { return inRoom.add(track) }
         guard current != nil else { return play([track]) }
         queue.append(track)
     }
 
     func jump(to i: Int) {
+        if let inRoom { return inRoom.item(i, "jump") }
         guard queue.indices.contains(i) else { return }
         index = i
         load()
@@ -78,10 +86,12 @@ final class Player: ObservableObject {
     func removeFromQueue(at offsets: IndexSet) {
         // Offsets count from the song after the one playing.
         let absolute = IndexSet(offsets.map { $0 + index + 1 })
+        if let inRoom { return absolute.forEach { inRoom.item($0, "remove") } }
         queue.remove(atOffsets: absolute)
     }
 
     func toggle() {
+        if let inRoom { return inRoom.toggle() }
         if isPlaying { pause() } else { resume() }
     }
 
@@ -101,6 +111,7 @@ final class Player: ObservableObject {
     }
 
     func next() {
+        if let inRoom { return inRoom.control(["type": "next"]) }
         if sleepAtEndOfSong { sleepAtEndOfSong = false; pause(); return }
         if index + 1 < queue.count {
             index += 1
@@ -112,10 +123,36 @@ final class Player: ObservableObject {
 
     /// Back to the start once a song is a few seconds in, as every player does; before that, the song before.
     func previous() {
+        if let inRoom { return inRoom.control(["type": "previous"]) }
         if position > 5 || index == 0 { seek(to: 0) } else { index -= 1; load() }
     }
 
     func seek(to seconds: TimeInterval) {
+        if let inRoom { return inRoom.control(["type": "seek", "positionMs": Int(seconds * 1000)]) }
+        roomSeek(to: seconds)
+    }
+
+    // MARK: - What a room does to the player: see Together
+
+    /// Where the song is at this moment, rather than at the last half second.
+    var exactPosition: TimeInterval {
+        let seconds = player.currentTime().seconds
+        return seconds.isFinite ? seconds : position
+    }
+
+    /// The room's queue as this player's, without touching what plays.
+    func roomQueue(_ tracks: [Track], at i: Int) {
+        queue = tracks
+        index = i
+    }
+
+    func roomStart(_ i: Int) {
+        guard queue.indices.contains(i) else { return }
+        index = i
+        load()
+    }
+
+    func roomSeek(to seconds: TimeInterval) {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         position = seconds
         nowPlaying()
@@ -150,7 +187,10 @@ final class Player: ObservableObject {
             let stream = try await YouTube.stream(track.id)
             return (stream.url, ["User-Agent": stream.userAgent])
         }
-        if let url = try? await API.soundCloudStream(track.id) { return (url, [:]) }
+        // A song from another Noctorium, in a room, may be known there by its address and not by SoundCloud's number.
+        var id = track.id
+        if !id.allSatisfy(\.isNumber), let url = track.sourceUrl, let found = try? await API.link(url).track { id = found.id }
+        if let url = try? await API.soundCloudStream(id) { return (url, [:]) }
         for match in try await sameOnYouTubeMusic(track) {
             if let stream = try? await YouTube.stream(match.id) { return (stream.url, ["User-Agent": stream.userAgent]) }
         }
@@ -180,7 +220,8 @@ final class Player: ObservableObject {
                 }
             },
             NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: item).receive(on: RunLoop.main).sink { [weak self] _ in
-                self?.next()
+                guard let self else { return }
+                if let room = self.inRoom { self.isPlaying = false; room.ended() } else { self.next() }
             },
         ]
         player.replaceCurrentItem(with: item)
@@ -195,7 +236,8 @@ final class Player: ObservableObject {
         isLoading = false; isPlaying = false; error = why
         nowPlaying()
         let failedAt = index
-        guard index + 1 < queue.count else { return }
+        // In a room the others may be hearing it.
+        guard inRoom == nil, index + 1 < queue.count else { return }
         Task {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if self.index == failedAt, self.error == why { self.next() }
@@ -219,7 +261,7 @@ final class Player: ObservableObject {
         position = seconds
         if let sleepAt, Date() >= sleepAt { self.sleepAt = nil; pause() }
         // Lines up more once the last song in the queue is nearly over, so autoplay carries straight on.
-        if index == queue.count - 1, duration > 0, duration - seconds < 15, store.autoplay, !extending {
+        if inRoom == nil, index == queue.count - 1, duration > 0, duration - seconds < 15, store.autoplay, !extending {
             Task { await extend() }
         }
     }
@@ -235,10 +277,15 @@ final class Player: ObservableObject {
 
     // MARK: - Lock screen and Control Center
 
+    /// Play or pause on the lock screen or the headphones: the room's, in one.
+    private func pressed(play: Bool) {
+        if let inRoom { if play != isPlaying { inRoom.toggle() } } else if play { resume() } else { pause() }
+    }
+
     private func remoteCommands() {
         let center = MPRemoteCommandCenter.shared()
-        center.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.resume() }; return .success }
-        center.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.pause() }; return .success }
+        center.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.pressed(play: true) }; return .success }
+        center.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.pressed(play: false) }; return .success }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.toggle() }; return .success }
         center.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.next() }; return .success }
         center.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.previous() }; return .success }
