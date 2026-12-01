@@ -207,6 +207,8 @@ final class Player: ObservableObject {
     private func start(_ url: URL, headers: [String: String]) {
         let asset = AVURLAsset(url: url, options: headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
+        // As much of the song as iOS will load, so that it plays on when the network goes.
+        item.preferredForwardBufferDuration = 3600
         itemObservers = [
             item.publisher(for: \.status).receive(on: RunLoop.main).sink { [weak self] status in
                 guard let self else { return }
