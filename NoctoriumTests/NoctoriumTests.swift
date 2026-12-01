@@ -14,6 +14,17 @@ final class NoctoriumTests: XCTestCase {
         XCTAssertEqual(back.size.height * back.scale, 256)
     }
 
+    func testEveryThemeIsReadAndItsWritingReadsOnItsPage() {
+        XCTAssertEqual(NoctoriumTheme.all.count, 45)
+        XCTAssertEqual(Set(NoctoriumTheme.all.map(\.key)).count, NoctoriumTheme.all.count)
+        for theme in NoctoriumTheme.all {
+            let (a, b) = (Theme.luminance(theme.text), Theme.luminance(theme.page))
+            XCTAssertGreaterThanOrEqual((max(a, b) + 0.05) / (min(a, b) + 0.05), 4.5, theme.name)
+            // Light or dark is what decides whether iOS's own writing is black or white on the page.
+            XCTAssertEqual(theme.light, b > 0.18, theme.name)
+        }
+    }
+
     func testAScrobbleNeedsLastFmsOwnRule() {
         XCTAssertTrue(scrobbleCounts(heard: 100, duration: 200))
         XCTAssertFalse(scrobbleCounts(heard: 99, duration: 200))

@@ -67,8 +67,8 @@ struct NowPlayingView: View {
                     Button { player.toggle() } label: {
                         ZStack {
                             Circle().fill(Theme.accent).frame(width: 76, height: 76)
-                            if player.isLoading { ProgressView().tint(.black) } else {
-                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.largeTitle).foregroundStyle(.black)
+                            if player.isLoading { ProgressView().tint(Theme.onAccent) } else {
+                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.largeTitle).foregroundStyle(Theme.onAccent)
                             }
                         }
                     }

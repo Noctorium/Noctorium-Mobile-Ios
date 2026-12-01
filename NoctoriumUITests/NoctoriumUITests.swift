@@ -17,6 +17,26 @@ final class NoctoriumUITests: XCTestCase {
         add(shot)
     }
 
+    func testAThemeIsChosenAndWorn() throws {
+        app.buttons["Noctorium account"].tap()
+        app.buttons["Appearance"].tap()
+        let paper = app.descendants(matching: .any)["theme-NOCTORIUM_PAPER"]
+        for _ in 0..<8 where !paper.exists { app.swipeUp() }
+        XCTAssertTrue(paper.waitForExistence(timeout: 5))
+        paper.tap()
+        snap("6-appearance")
+        app.buttons["Done"].tap()
+        sleep(2)
+        snap("7-paper")
+        // Back as it was, for the tests after this one.
+        app.buttons["Noctorium account"].tap()
+        app.buttons["Appearance"].tap()
+        let own = app.descendants(matching: .any)["theme-"]
+        for _ in 0..<4 where !own.exists { app.swipeUp() }
+        own.tap()
+        app.buttons["Done"].tap()
+    }
+
     func testSearchPlayAndNowPlaying() throws {
         // Home's rows come from the network.
         _ = app.buttons.matching(identifier: "track-row").firstMatch.waitForExistence(timeout: 20)

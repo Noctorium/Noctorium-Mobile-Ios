@@ -13,6 +13,7 @@ struct HomeView: View {
     @State private var showingAccount = false
     @State private var showingStats = false
     @EnvironmentObject private var account: Account
+    @EnvironmentObject private var appearance: Appearance
 
     var body: some View {
         ScrollView {
@@ -51,6 +52,7 @@ struct HomeView: View {
                 Menu {
                     Button { showingAccount = true } label: { Label("Account", systemImage: "person.crop.circle") }
                     Button { showingStats = true } label: { Label("Stats", systemImage: "chart.bar") }
+                    Button { appearance.showing = true } label: { Label("Appearance", systemImage: "paintpalette") }
                 } label: { Avatar(size: 32) }
                 .accessibilityLabel("Noctorium account")
             }

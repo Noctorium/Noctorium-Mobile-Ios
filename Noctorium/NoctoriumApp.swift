@@ -6,6 +6,7 @@ struct NoctoriumApp: App {
     @StateObject private var player: Player
     @StateObject private var account: Account
     @StateObject private var together: Together
+    @StateObject private var appearance = Appearance()
 
     init() {
         let store = Store()
@@ -24,16 +25,11 @@ struct NoctoriumApp: App {
                 .environmentObject(player)
                 .environmentObject(account)
                 .environmentObject(together)
-                .preferredColorScheme(.dark)
+                .environmentObject(appearance)
+                .preferredColorScheme(Theme.scheme)
                 .tint(Theme.accent)
         }
     }
-}
-
-enum Theme {
-    static let accent = Color(red: 0.706, green: 0.486, blue: 1.0)
-    static let background = Color(red: 0.043, green: 0.039, blue: 0.063)
-    static let card = Color(red: 0.09, green: 0.082, blue: 0.122)
 }
 
 /// The three tabs, with the mini player above the tab bar on each, and Now playing over everything.
@@ -42,8 +38,29 @@ struct ContentView: View {
     @State private var tab = 0
     @State private var showingNowPlaying = false
     @State private var linkMessage: String?
+    @EnvironmentObject private var appearance: Appearance
 
     var body: some View {
+        // Drawn again whole in a new theme, the tab and what is open over it left as they are.
+        tabs.id(appearance.theme + "|" + appearance.accent)
+            .sheet(isPresented: $showingNowPlaying) { NowPlayingView() }
+            .sheet(isPresented: $appearance.showing) { AppearanceView().environmentObject(appearance) }
+            // noctorium://open?url=<a YouTube, YouTube Music or SoundCloud link>, from a share sheet shortcut or a browser.
+            .onOpenURL { url in
+                guard let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value else { return }
+                Task {
+                    do {
+                        let opened = try await API.link(link)
+                        if let track = opened.track { player.play([track]); showingNowPlaying = true }
+                    } catch { linkMessage = error.localizedDescription }
+                }
+            }
+            .alert("Could not open that link", isPresented: Binding(get: { linkMessage != nil }, set: { if !$0 { linkMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(linkMessage ?? "") }
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             NavigationStack { HomeView().withMiniPlayer($showingNowPlaying) }
                 .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
@@ -53,20 +70,6 @@ struct ContentView: View {
             NavigationStack { LibraryView().withMiniPlayer($showingNowPlaying) }
                 .tabItem { Label("Library", systemImage: "music.note.list") }.tag(2)
         }
-        .sheet(isPresented: $showingNowPlaying) { NowPlayingView() }
-        // noctorium://open?url=<a YouTube, YouTube Music or SoundCloud link>, from a share sheet shortcut or a browser.
-        .onOpenURL { url in
-            guard let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value else { return }
-            Task {
-                do {
-                    let opened = try await API.link(link)
-                    if let track = opened.track { player.play([track]); showingNowPlaying = true }
-                } catch { linkMessage = error.localizedDescription }
-            }
-        }
-        .alert("Could not open that link", isPresented: Binding(get: { linkMessage != nil }, set: { if !$0 { linkMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(linkMessage ?? "") }
     }
 }
 
