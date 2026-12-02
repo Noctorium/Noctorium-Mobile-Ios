@@ -21,6 +21,7 @@ final class NoctoriumUITests: XCTestCase {
         _ = app.buttons.matching(identifier: "track-row").firstMatch.waitForExistence(timeout: 20)
         // A menu in the toolbar cannot be scrolled to in the simulator: tapped where it is.
         app.buttons["Noctorium account"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Appearance"].waitForExistence(timeout: 5))
         app.buttons["Appearance"].tap()
         let paper = app.descendants(matching: .any)["theme-NOCTORIUM_PAPER"]
         for _ in 0..<8 where !paper.exists { app.swipeUp() }
@@ -33,6 +34,7 @@ final class NoctoriumUITests: XCTestCase {
         // Back as it was, for the tests after this one.
         // A menu in the toolbar cannot be scrolled to in the simulator: tapped where it is.
         app.buttons["Noctorium account"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Appearance"].waitForExistence(timeout: 5))
         app.buttons["Appearance"].tap()
         let own = app.descendants(matching: .any)["theme-"]
         for _ in 0..<4 where !own.exists { app.swipeUp() }
