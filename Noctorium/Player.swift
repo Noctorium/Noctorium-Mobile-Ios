@@ -173,6 +173,7 @@ final class Player: ObservableObject {
                 let (url, headers) = try await address(track)
                 guard !Task.isCancelled, current == track else { return }
                 start(url, headers: headers)
+                SongCache.shared.keep(track, url: url, headers: headers)
             } catch {
                 guard !Task.isCancelled, current == track else { return }
                 failed(error.localizedDescription)
@@ -183,6 +184,8 @@ final class Player: ObservableObject {
     /// Where a song's audio is. YouTube's is asked of YouTube here; SoundCloud's of the API, and a SoundCloud track
     /// that is locked to its own app plays as the same recording on YouTube Music, as the full Noctorium does.
     private func address(_ track: Track) async throws -> (URL, [String: String]) {
+        // Kept when it last played: no lookup, no network.
+        if let kept = SongCache.shared.file(track) { return (kept, [:]) }
         if track.isYouTube {
             let stream = try await YouTube.stream(track.id)
             return (stream.url, ["User-Agent": stream.userAgent])

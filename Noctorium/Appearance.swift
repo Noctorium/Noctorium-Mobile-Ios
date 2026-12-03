@@ -124,6 +124,8 @@ enum Theme {
 struct AppearanceView: View {
     @EnvironmentObject private var appearance: Appearance
     @Environment(\.dismiss) private var dismiss
+    @State private var keepSongs = SongCache.shared.on
+    @State private var keptMegabytes = 0
 
     var body: some View {
         NavigationStack {
@@ -143,7 +145,21 @@ struct AppearanceView: View {
                             .accessibilityIdentifier("theme-\(theme.key)")
                     }
                 }
+                // Here, as the app's one page of choices.
+                Section {
+                    Toggle("Keep songs as they play, on Wi-Fi", isOn: $keepSongs)
+                        .onChange(of: keepSongs) { on in SongCache.shared.on = on }
+                    Button("Empty the cache (\(keptMegabytes) MB of 512 MB)", role: .destructive) {
+                        SongCache.shared.clear()
+                        keptMegabytes = 0
+                    }
+                } header: {
+                    Text("Song cache")
+                } footer: {
+                    Text("A song kept plays again at once and with no signal. The songs played longest ago make room first.")
+                }
             }
+            .onAppear { keptMegabytes = Int(SongCache.shared.bytes / (1024 * 1024)) }
             .navigationTitle("Appearance")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
