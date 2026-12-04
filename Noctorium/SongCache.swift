@@ -31,23 +31,32 @@ final class SongCache {
         String("\(track.key)".map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "_" }.prefix(90))
     }
 
+    /// What a song is kept as, by the type the server said it was: AVPlayer reads a file by its extension, and does not
+    /// open one without. Nil for a type it is not known to play.
+    private static let extensions = ["audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/aac": "aac", "video/mp4": "mp4"]
+
     /// The kept song, marked as just played; nil when there is none.
     func file(_ track: Track) -> URL? {
         guard on else { return nil }
-        let url = folder.appendingPathComponent(name(track))
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
-        return url
+        for ext in Set(SongCache.extensions.values) {
+            let url = folder.appendingPathComponent(name(track)).appendingPathExtension(ext)
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+            return url
+        }
+        return nil
     }
 
     /// Fetches `url` into the cache for `track`, in the background, when it is wanted and the network allows.
     func keep(_ track: Track, url: URL, headers: [String: String]) {
         guard on, cheap, url.scheme?.hasPrefix("http") == true, !url.absoluteString.contains(".m3u8"), file(track) == nil else { return }
-        let target = folder.appendingPathComponent(name(track))
+        let base = folder.appendingPathComponent(name(track))
         var request = URLRequest(url: url)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        URLSession.shared.downloadTask(with: request) { [weak self] temporary, _, _ in
-            guard let self, let temporary else { return }
+        URLSession.shared.downloadTask(with: request) { [weak self] temporary, response, _ in
+            guard let self, let temporary,
+                  let type = response?.mimeType?.lowercased(), let ext = SongCache.extensions[type] else { return }
+            let target = base.appendingPathExtension(ext)
             let size = (try? FileManager.default.attributesOfItem(atPath: temporary.path)[.size] as? Int64) ?? 0
             guard size >= SongCache.minBytes else { return }
             try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
