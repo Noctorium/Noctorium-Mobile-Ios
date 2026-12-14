@@ -126,6 +126,7 @@ struct AppearanceView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var keepSongs = SongCache.shared.on
     @State private var keptMegabytes = 0
+    @State private var iconName = UIApplication.shared.alternateIconName
 
     var body: some View {
         NavigationStack {
@@ -144,6 +145,15 @@ struct AppearanceView: View {
                             .listRowBackground(Color(rgb: theme.page))
                             .accessibilityIdentifier("theme-\(theme.key)")
                     }
+                }
+                // The home screen's icon: the new drawing, or the classic one (AppIconClassic, an alternate icon).
+                Section {
+                    iconRow("New", alternate: nil)
+                    iconRow("Classic", alternate: "AppIconClassic")
+                } header: {
+                    Text("App icon")
+                } footer: {
+                    Text("The new purple drawing, or the classic winged picture Noctorium had before.")
                 }
                 // Here, as the app's one page of choices.
                 Section {
@@ -166,6 +176,22 @@ struct AppearanceView: View {
         }
         .preferredColorScheme(Theme.scheme)
         .tint(Theme.accent)
+    }
+
+    /// One of the home screen's icons: nil is the app's own, the new one.
+    private func iconRow(_ name: String, alternate: String?) -> some View {
+        Button {
+            UIApplication.shared.setAlternateIconName(alternate) { _ in
+                DispatchQueue.main.async { iconName = UIApplication.shared.alternateIconName }
+            }
+        } label: {
+            HStack {
+                Text(name).foregroundStyle(.primary)
+                Spacer()
+                if iconName == alternate { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+            }
+        }
+        .accessibilityIdentifier("app-icon-\(name)")
     }
 
     private func row(_ name: String, dot: Int, ink: Color, on: Bool, choose: @escaping () -> Void) -> some View {

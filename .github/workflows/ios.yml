@@ -34,6 +34,9 @@ jobs:
           # The App Store's icon is 1024 pixels square with no transparency.
           sips -s format jpeg icon/noctorium-512.png --out /tmp/icon.jpg
           sips -s format png -z 1024 1024 /tmp/icon.jpg --out Noctorium/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          # And the classic one, which the listener can switch to in Appearance.
+          sips -s format jpeg icon/noctorium-classic-512.png --out /tmp/icon-classic.jpg
+          sips -s format png -z 1024 1024 /tmp/icon-classic.jpg --out Noctorium/Assets.xcassets/AppIconClassic.appiconset/AppIconClassic.png
           xcodegen generate
 
       - name: Build the .ipa
