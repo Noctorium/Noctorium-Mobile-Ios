@@ -437,7 +437,9 @@ struct LibraryView: View {
                 }
             }
             Section {
-                ForEach(store.playlists) { playlist in
+                // Pinned first, then the latest played. Swipe right to pin or unpin.
+                let ordered = store.orderedPlaylists
+                ForEach(ordered) { playlist in
                     NavigationLink {
                         LocalPlaylistView(id: playlist.id)
                     } label: {
@@ -447,10 +449,20 @@ struct LibraryView: View {
                                 Text(playlist.title).font(.body.weight(.semibold))
                                 Text("\(playlist.tracks.count) songs").font(.caption).foregroundStyle(.secondary)
                             }
+                            if store.isPinned(playlist.id) {
+                                Spacer()
+                                Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.accent).accessibilityLabel("Pinned")
+                            }
                         }
                     }
+                    .swipeActions(edge: .leading) {
+                        Button { store.togglePin(playlist.id) } label: {
+                            Label(store.isPinned(playlist.id) ? "Unpin" : "Pin", systemImage: store.isPinned(playlist.id) ? "pin.slash" : "pin")
+                        }
+                        .tint(Theme.accent)
+                    }
                 }
-                .onDelete { offsets in offsets.map { store.playlists[$0] }.forEach(store.delete) }
+                .onDelete { offsets in offsets.map { ordered[$0] }.forEach(store.delete) }
                 Button { newName = ""; naming = true } label: { Label("New playlist", systemImage: "plus") }
             } header: { Text("Your playlists") }
             if !store.recent.isEmpty {
@@ -506,12 +518,12 @@ struct LocalPlaylistView: View {
         let playlist = store.playlist(id)
         let tracks = playlist?.tracks ?? []
         List {
-            PlayButtons(tracks: tracks).listRowBackground(Color.clear)
+            PlayButtons(tracks: tracks, played: { store.markPlayed(id) }).listRowBackground(Color.clear)
             if tracks.isEmpty {
                 Text("Hold a song anywhere and choose Add to a playlist.").foregroundStyle(.secondary).listRowBackground(Color.clear)
             }
             ForEach(Array(tracks.enumerated()), id: \.element.key) { i, track in
-                TrackRow(track: track) { player.play(tracks, from: i) }
+                TrackRow(track: track) { player.play(tracks, from: i); store.markPlayed(id) }
             }
             .onDelete { offsets in if let playlist { store.remove(at: offsets, from: playlist) } }
         }

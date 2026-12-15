@@ -7,6 +7,10 @@ final class Store: ObservableObject {
     @Published private(set) var liked: [Track] = []
     @Published private(set) var recent: [Track] = []
     @Published private(set) var playlists: [LocalPlaylist] = []
+    /// When each playlist was last played from: the Library puts the latest first.
+    @Published private(set) var playedAt: [UUID: Date] = [:]
+    /// Playlists pinned to the top of the Library, in the order they were pinned.
+    @Published private(set) var pinned: [UUID] = []
     @Published var searchMode: SearchMode = .hybrid { didSet { save() } }
     @Published var autoplay: Bool = true { didSet { save() } }
 
@@ -16,6 +20,8 @@ final class Store: ObservableObject {
         var playlists: [LocalPlaylist] = []
         var searchMode: SearchMode = .hybrid
         var autoplay: Bool = true
+        var playedAt: [UUID: Date]? = nil
+        var pinned: [UUID]? = nil
     }
 
     private let file: URL = {
@@ -29,13 +35,14 @@ final class Store: ObservableObject {
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             liked = saved.liked; recent = saved.recent; playlists = saved.playlists
             searchMode = saved.searchMode; autoplay = saved.autoplay
+            playedAt = saved.playedAt ?? [:]; pinned = saved.pinned ?? []
         }
         loading = false
     }
 
     private func save() {
         guard !loading else { return }
-        let saved = Saved(liked: liked, recent: recent, playlists: playlists, searchMode: searchMode, autoplay: autoplay)
+        let saved = Saved(liked: liked, recent: recent, playlists: playlists, searchMode: searchMode, autoplay: autoplay, playedAt: playedAt, pinned: pinned)
         if let data = try? JSONEncoder().encode(saved) { try? data.write(to: file, options: .atomic) }
     }
 
@@ -54,6 +61,27 @@ final class Store: ObservableObject {
     }
 
     func clearHistory() { recent = []; save() }
+
+    /// The playlists in the Library's order: pinned first, as pinned; then the latest played; the rest as they are.
+    var orderedPlaylists: [LocalPlaylist] {
+        playlists.enumerated().sorted { a, b in
+            let pinA = pinned.firstIndex(of: a.element.id) ?? Int.max, pinB = pinned.firstIndex(of: b.element.id) ?? Int.max
+            if pinA != pinB { return pinA < pinB }
+            let playedA = playedAt[a.element.id] ?? .distantPast, playedB = playedAt[b.element.id] ?? .distantPast
+            if playedA != playedB { return playedA > playedB }
+            return a.offset < b.offset
+        }.map(\.element)
+    }
+
+    /// Moves a playlist up the Library: it was played just now.
+    func markPlayed(_ id: UUID) { playedAt[id] = Date(); save() }
+
+    func isPinned(_ id: UUID) -> Bool { pinned.contains(id) }
+
+    func togglePin(_ id: UUID) {
+        if let i = pinned.firstIndex(of: id) { pinned.remove(at: i) } else { pinned.append(id) }
+        save()
+    }
 
     @discardableResult
     func createPlaylist(_ title: String) -> LocalPlaylist {

@@ -109,12 +109,14 @@ struct PlaylistRow: View {
 struct PlayButtons: View {
     @EnvironmentObject private var player: Player
     var tracks: [Track]
+    /// Told when either button plays, for a playlist to move up the Library.
+    var played: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { player.play(tracks) } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }
+            Button { player.play(tracks); played() } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent)
-            Button { player.shuffle(tracks) } label: { Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity) }
+            Button { player.shuffle(tracks); played() } label: { Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity) }
                 .buttonStyle(.bordered)
         }
         .disabled(tracks.isEmpty)
