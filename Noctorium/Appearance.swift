@@ -87,10 +87,13 @@ final class Appearance: ObservableObject {
     /// The Appearance screen is open: over everything, so that it stays while what is under it is drawn again.
     @Published var showing = false
     @Published var accent: String { didSet { UserDefaults.standard.set(accent, forKey: "accent") } }
+    /// Liquid Glass on the app's own bars, panels and buttons, where iOS has it (26 and later).
+    @Published var glass: Bool { didSet { UserDefaults.standard.set(glass, forKey: "glass") } }
 
     init() {
         theme = UserDefaults.standard.string(forKey: "theme") ?? ""
         accent = UserDefaults.standard.string(forKey: "accent") ?? ""
+        glass = UserDefaults.standard.bool(forKey: "glass")
     }
 }
 
@@ -108,6 +111,14 @@ enum Theme {
     static var background: Color { Color(rgb: current.page) }
     static var card: Color { Color(rgb: current.card) }
     static var scheme: ColorScheme { current.light ? .light : .dark }
+    /// Liquid Glass is chosen and this iOS, and the SDK the app was built with, can draw it.
+    static var glass: Bool { glassAvailable && UserDefaults.standard.bool(forKey: "glass") }
+    static var glassAvailable: Bool {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { return true }
+        #endif
+        return false
+    }
     /// What is drawn on the accent: dark on a pale one, white on a deep one.
     static var onAccent: Color { luminance(accentRGB) > 0.18 ? .black : .white }
 
@@ -138,6 +149,17 @@ struct AppearanceView: View {
                             appearance.accent = accent.rgb == nil ? "" : accent.name
                         }
                     }
+                }
+                Section {
+                    Toggle("Liquid Glass", isOn: $appearance.glass)
+                        .accessibilityIdentifier("liquid-glass")
+                        .disabled(!Theme.glassAvailable)
+                } header: {
+                    Text("Look")
+                } footer: {
+                    Text(Theme.glassAvailable
+                         ? "The player bar, buttons and Now playing's controls of see-through glass that bends what is under it. Off, they look as they always have."
+                         : "Liquid Glass needs iOS 26 or later.")
                 }
                 Section("Theme") {
                     ForEach(NoctoriumTheme.all) { theme in
@@ -204,5 +226,33 @@ struct AppearanceView: View {
             }
         }
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+extension View {
+    /// The app's own bars and panels: Liquid Glass in this shape when it is chosen, else as they have always been.
+    @ViewBuilder func panel<S: Shape, F: View>(_ shape: S, otherwise: (Self) -> F) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) {
+            if Theme.glass { glassEffect(.regular, in: shape) } else { otherwise(self) }
+        } else { otherwise(self) }
+        #else
+        otherwise(self)
+        #endif
+    }
+
+    /// A button in glass when Liquid Glass is chosen, else the bordered style it always had.
+    @ViewBuilder func noctoriumButton(prominent: Bool = false) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) {
+            if !Theme.glass { bordered(prominent) } else if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+        } else { bordered(prominent) }
+        #else
+        bordered(prominent)
+        #endif
+    }
+
+    @ViewBuilder private func bordered(_ prominent: Bool) -> some View {
+        if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
     }
 }

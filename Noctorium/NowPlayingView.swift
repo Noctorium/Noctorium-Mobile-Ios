@@ -87,7 +87,10 @@ struct NowPlayingView: View {
                     pageButton(.queue, "list.bullet", "Up next")
                 }
                 .font(.title3)
-                .padding(.horizontal, 32)
+                .padding(.horizontal, Theme.glass ? 24 : 32)
+                .padding(.vertical, Theme.glass ? 12 : 0)
+                .panel(Capsule()) { $0 }
+                .padding(.horizontal, Theme.glass ? 16 : 0)
                 .padding(.bottom, 8)
             } else {
                 Spacer()

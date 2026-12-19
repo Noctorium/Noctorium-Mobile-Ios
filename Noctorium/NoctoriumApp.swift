@@ -42,7 +42,7 @@ struct ContentView: View {
 
     var body: some View {
         // Drawn again whole in a new theme, the tab and what is open over it left as they are.
-        tabs.id(appearance.theme + "|" + appearance.accent)
+        tabs.id(appearance.theme + "|" + appearance.accent + "|\(appearance.glass)")
             .sheet(isPresented: $showingNowPlaying) { NowPlayingView() }
             .sheet(isPresented: $appearance.showing) { AppearanceView().environmentObject(appearance) }
             // noctorium://open?url=<a YouTube, YouTube Music or SoundCloud link>, from a share sheet shortcut or a browser.
@@ -112,7 +112,9 @@ struct MiniPlayer: View {
                 .onTapGesture { showingNowPlaying = true }
             }
             .foregroundStyle(.primary)
-            .background(.ultraThinMaterial)
+            .panel(RoundedRectangle(cornerRadius: 18, style: .continuous)) { $0.background(.ultraThinMaterial) }
+            .padding(.horizontal, Theme.glass ? 8 : 0)
+            .padding(.bottom, Theme.glass ? 4 : 0)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("mini-player")
             .accessibilityValue(player.error.map { "error: \($0)" } ?? (player.isLoading ? "loading" : player.isPlaying ? "playing" : "paused"))

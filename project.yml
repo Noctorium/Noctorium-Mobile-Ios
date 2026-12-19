@@ -39,6 +39,9 @@ targets:
       properties:
         UIBackgroundModes: [audio]
         ITSAppUsesNonExemptEncryption: false
+        # Built with the iOS 26 SDK, but iOS's own bars keep the look they had: Liquid Glass is the listener's choice
+        # in Appearance, which puts it on the app's own panels and buttons (glassEffect and the glass button styles).
+        UIDesignRequiresCompatibility: true
         CFBundleURLTypes:
           - CFBundleURLName: app.noctorium.ios
             CFBundleURLSchemes: [noctorium]

@@ -137,4 +137,13 @@ final class NoctoriumTests: XCTestCase {
         XCTAssertEqual(friend.line, "@bo · Friends")
         XCTAssertEqual(friend.about, "1 follower · follows 3")
     }
+
+    func testLiquidGlassIsKeptAndOnlyDrawnWhereIOSHasIt() {
+        defer { UserDefaults.standard.removeObject(forKey: "glass") }
+        Appearance().glass = true
+        XCTAssertTrue(Appearance().glass)
+        XCTAssertEqual(Theme.glass, Theme.glassAvailable)
+        Appearance().glass = false
+        XCTAssertFalse(Theme.glass)
+    }
 }

@@ -115,9 +115,9 @@ struct PlayButtons: View {
     var body: some View {
         HStack(spacing: 12) {
             Button { player.play(tracks); played() } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent)
+                .noctoriumButton(prominent: true)
             Button { player.shuffle(tracks); played() } label: { Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity) }
-                .buttonStyle(.bordered)
+                .noctoriumButton()
         }
         .disabled(tracks.isEmpty)
     }
@@ -132,7 +132,7 @@ struct Failed: View {
         VStack(spacing: 12) {
             Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)
             Text(message).multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Button("Try again", action: retry).buttonStyle(.bordered)
+            Button("Try again", action: retry).noctoriumButton()
         }
         .padding(32)
         .frame(maxWidth: .infinity)

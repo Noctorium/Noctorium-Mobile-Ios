@@ -28,6 +28,14 @@ jobs:
           echo "VERSION=$v" >> "$GITHUB_ENV"
           echo "BUILD=$((a * 10000 + b * 100 + ${c%%-*}))" >> "$GITHUB_ENV"
 
+      # The iOS 26 SDK, for Liquid Glass (glassEffect and the glass button styles); the newest Xcode 26 the runner has.
+      - name: Xcode 26
+        run: |
+          xcode="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          [ -n "$xcode" ] || { echo "No Xcode 26 on this runner"; ls -d /Applications/Xcode*; exit 1; }
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
       - name: Project and icon
         run: |
           brew install xcodegen
