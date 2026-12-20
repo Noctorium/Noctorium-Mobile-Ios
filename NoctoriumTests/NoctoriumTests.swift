@@ -25,6 +25,17 @@ final class NoctoriumTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testJumpBackInFromTheAccountLeadsAndKeepsThisPhonesOwnSongs() {
+        let songs = Account.songs(["songs": [
+            ["provider": "YOUTUBE_MUSIC", "id": "abc", "title": "Midnight City", "artist": "M83", "sourceUrl": "https://music.youtube.com/watch?v=abc", "durationMs": 243000],
+            ["provider": "SOUNDCLOUD", "title": "No id"],
+        ]])
+        XCTAssertEqual(songs.map(\.key), ["YOUTUBE_MUSIC:abc"])
+        XCTAssertEqual(songs.first?.artistLine, "M83")
+        XCTAssertEqual(songs.first?.durationMs, 243000)
+    }
+
     func testAScrobbleNeedsLastFmsOwnRule() {
         XCTAssertTrue(scrobbleCounts(heard: 100, duration: 200))
         XCTAssertFalse(scrobbleCounts(heard: 99, duration: 200))

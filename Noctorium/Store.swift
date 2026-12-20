@@ -62,6 +62,17 @@ final class Store: ObservableObject {
 
     func clearHistory() { recent = []; save() }
 
+    /// The account's Jump back in first, the newest across every device, each song as this phone knows it where it does;
+    /// then this phone's own.
+    func tookFromAccount(_ songs: [Track]) {
+        let known = Dictionary(recent.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        let merged = Array((songs.map { known[$0.key] ?? $0 } + recent).filter { seen.insert($0.key).inserted }.prefix(50))
+        guard merged.map(\.key) != recent.map(\.key) else { return }
+        recent = merged
+        save()
+    }
+
     /// The playlists in the Library's order: pinned first, as pinned; then the latest played; the rest as they are.
     var orderedPlaylists: [LocalPlaylist] {
         playlists.enumerated().sorted { a, b in

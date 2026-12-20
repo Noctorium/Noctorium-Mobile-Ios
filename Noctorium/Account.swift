@@ -63,13 +63,13 @@ final class Account: ObservableObject {
 
     // MARK: - The service
 
-    private func call(_ path: String, body: Any? = nil, jpeg: Data? = nil) async -> (Int, [String: Any])? {
+    private func call(_ path: String, body: Any? = nil, jpeg: Data? = nil, method: String = "POST") async -> (Int, [String: Any])? {
         var request = URLRequest(url: URL(string: path, relativeTo: Self.server(for: path))!)
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
-            request.httpMethod = "POST"
+            request.httpMethod = method
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         }
@@ -105,6 +105,19 @@ final class Account: ObservableObject {
         }
         if let stats = await call("/api/stats?range=all"), (200..<300).contains(stats.0) {
             streams = (stats.1["streams"] as? Int) ?? streams
+        }
+        // Home's Jump back in, the same as on every other device signed in.
+        if let recent = await call("/api/account/recent"), (200..<300).contains(recent.0) {
+            player.store.tookFromAccount(Self.songs(recent.1))
+        }
+    }
+
+    /// The songs of a Jump back in reply, in the app's own shape.
+    static func songs(_ reply: [String: Any]) -> [Track] {
+        (reply["songs"] as? [[String: Any]] ?? []).compactMap { s in
+            guard let provider = s["provider"] as? String, let id = s["id"] as? String, let title = s["title"] as? String else { return nil }
+            return Track(provider: provider, id: id, title: title, artistLine: s["artist"] as? String ?? "", artworkUrl: s["artworkUrl"] as? String,
+                         durationMs: (s["durationMs"] as? NSNumber)?.doubleValue, sourceUrl: s["sourceUrl"] as? String)
         }
     }
 
@@ -258,7 +271,14 @@ final class Account: ObservableObject {
             "clientId": UUID().uuidString, "provider": track.provider, "trackId": track.id, "title": track.title,
             "artist": track.artistLine, "msPlayed": Int(heard * 1000), "playedAt": ISO8601DateFormatter().string(from: startedAt),
         ]
+        var song: [String: Any] = ["provider": track.provider, "id": track.id, "title": track.title, "artist": track.artistLine,
+                                   "playedAt": ISO8601DateFormatter().string(from: startedAt)]
+        song["artworkUrl"] = track.artworkUrl
+        song["sourceUrl"] = track.sourceUrl
+        song["durationMs"] = track.durationMs.map { Int($0) }
         Task {
+            // A song that counts as a listen goes to the account's Jump back in too; one without an address cannot be played elsewhere.
+            if track.sourceUrl != nil { _ = await call("/api/account/recent", body: ["songs": [song]], method: "PUT") }
             if let sent = await call("/api/plays", body: ["plays": [play]]), (200..<300).contains(sent.0) { await refresh() }
         }
     }
